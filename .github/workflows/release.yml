@@ -30,11 +30,15 @@ jobs:
               process.exit(1);
             }
           "
-      - name: Skip if this version is already on npm
+      - name: Check what is already on npm
         id: check
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          if npm view "altsource-lint@$VERSION" version >/dev/null 2>&1; then
+          if ! npm view altsource-lint name >/dev/null 2>&1; then
+            # Trusted publishing only works for packages that already exist on npm.
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::altsource-lint isn't on npm yet. Publish the first version manually (see CONTRIBUTING.md), then set up trusted publishing."
+          elif npm view "altsource-lint@$VERSION" version >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "::notice::altsource-lint@$VERSION is already on npm, so there is nothing to publish."
           fi

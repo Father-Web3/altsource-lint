@@ -54,5 +54,13 @@ Comment on an issue before starting something big so work doesn't overlap.
 3. Commit, then publish a GitHub release with a new tag `vX.Y.Z`. The `release` workflow runs the tests,
    checks the tag matches the version, and publishes to npm (it skips versions that are already published).
 
-npm publishing uses [trusted publishing](https://docs.npmjs.com/trusted-publishers): on npmjs.com, add this repository and
-`release.yml` as a trusted publisher for the `altsource-lint` package. No npm token is stored in the repo.
+npm publishing uses [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored in the repo.
+npm only allows it for packages that already exist, so the very first version is published by hand:
+
+```sh
+npm login
+npm publish --access public
+```
+
+Then, on npmjs.com, open the package's **Settings → Trusted publishing**, choose GitHub Actions, and enter
+owner `Father-Web3`, repository `altsource-lint`, workflow `release.yml`, and allow `npm publish`.
