@@ -1,0 +1,15 @@
+name: Feature or rule request
+description: Suggest a new check, output format or command
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this catch or solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: For a new rule, give an example source snippet and the message you'd expect.

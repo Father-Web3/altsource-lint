@@ -1,0 +1,45 @@
+name: AltStore Source Lint
+description: Check AltStore / Feather / SideStore source JSON against the spec and the real IPAs before users hit install errors.
+author: Father-Web3
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  source:
+    description: Path(s) or URL(s) of the source JSON. Separate several with newlines or commas.
+    required: true
+  ipa:
+    description: Local .ipa file(s) to verify the source against (e.g. the build you are about to release).
+    required: false
+    default: ''
+  download:
+    description: Download IPAs from each app's downloadURL and verify them. One of none, latest, all.
+    required: false
+    default: none
+  strict:
+    description: Fail the step on warnings as well as errors.
+    required: false
+    default: 'false'
+  pal:
+    description: Also require AltStore PAL fields such as marketplaceID.
+    required: false
+    default: 'false'
+  ignore-entitlements:
+    description: Entitlements that don't need to be declared (newline or comma separated).
+    required: false
+    default: ''
+  max-download-mb:
+    description: Skip IPA downloads larger than this many megabytes.
+    required: false
+    default: '2048'
+
+outputs:
+  errors:
+    description: Number of errors found.
+  warnings:
+    description: Number of warnings found.
+
+runs:
+  using: node24
+  main: src/action.js

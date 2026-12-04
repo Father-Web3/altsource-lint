@@ -1,0 +1,49 @@
+{
+  "name": "altsource-lint",
+  "version": "0.1.0",
+  "description": "Lint AltStore / Feather / SideStore source JSON and verify it against the real IPAs: versions, build numbers, sizes, SHA-256 and entitlements.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "altsource-lint": "bin/altsource-lint.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "lint:examples": "node bin/altsource-lint.js examples/good-source.json"
+  },
+  "keywords": [
+    "altstore",
+    "altsource",
+    "feather",
+    "sidestore",
+    "sideloading",
+    "ipa",
+    "ios",
+    "entitlements",
+    "lint",
+    "validator",
+    "github-action"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Father-Web3/altsource-lint.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Father-Web3/altsource-lint/issues"
+  },
+  "homepage": "https://github.com/Father-Web3/altsource-lint#readme",
+  "license": "MIT"
+}

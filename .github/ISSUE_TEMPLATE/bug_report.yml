@@ -1,0 +1,28 @@
+name: Bug report
+description: Something crashed or behaved incorrectly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the command you ran and the full output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source URL (if public)
+      placeholder: https://example.com/source.json
+  - type: input
+    id: version
+    attributes:
+      label: altsource-lint and Node versions
+      placeholder: altsource-lint 0.1.0, Node 24.1.0

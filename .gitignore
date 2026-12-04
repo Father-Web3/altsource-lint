@@ -1,0 +1,5 @@
+node_modules/
+*.ipa
+*.tgz
+.DS_Store
+coverage/

@@ -1,0 +1,22 @@
+name: False positive
+description: A rule flags something that works fine in AltStore, SideStore or Feather
+labels: [false positive]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule ID
+      placeholder: ipa-privacy-unused
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source URL (or paste the relevant part below)
+  - type: textarea
+    id: details
+    attributes:
+      label: Why is this a false positive?
+      description: Which app and version accepts it? Screenshots of the app behaviour help a lot.
+    validations:
+      required: true

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Big</key>
+	<integer>1099511627776</integer>
+	<key>Blob</key>
+	<data>
+	AAEC
+	</data>
+	<key>CFBundleDisplayName</key>
+	<string>Example – App ✓</string>
+	<key>CFBundleExecutable</key>
+	<string>App</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.example.App</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.2.3</string>
+	<key>CFBundleVersion</key>
+	<string>45</string>
+	<key>Count</key>
+	<integer>-7</integer>
+	<key>Flag</key>
+	<true/>
+	<key>List</key>
+	<array>
+		<string>a</string>
+		<integer>1</integer>
+		<dict>
+			<key>k</key>
+			<string>v</string>
+		</dict>
+	</array>
+	<key>MinimumOSVersion</key>
+	<string>15.0</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan codes</string>
+	<key>Off</key>
+	<false/>
+	<key>Ratio</key>
+	<real>1.5</real>
+	<key>When</key>
+	<date>2024-01-02T03:04:05Z</date>
+</dict>
+</plist>
