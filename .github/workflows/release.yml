@@ -30,4 +30,13 @@ jobs:
               process.exit(1);
             }
           "
-      - run: npm publish --access public
+      - name: Skip if this version is already on npm
+        id: check
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if npm view "altsource-lint@$VERSION" version >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::altsource-lint@$VERSION is already on npm, so there is nothing to publish."
+          fi
+      - if: steps.check.outputs.skip != 'true'
+        run: npm publish --access public

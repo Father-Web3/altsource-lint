@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: Father-Web3/altsource-lint@v0
+      - uses: Father-Web3/altsource-lint@v0.1.0
         with:
           source: source.json
           download: latest   # also verify the latest IPA of every app

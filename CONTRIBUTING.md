@@ -50,9 +50,9 @@ Comment on an issue before starting something big so work doesn't overlap.
 ## Releasing (maintainers)
 
 1. Update `version` in `package.json` **and** `src/version.js`, and add a `CHANGELOG.md` entry.
-2. Commit, tag `vX.Y.Z`, push the tag, and publish a GitHub release.
-3. The `release` workflow publishes to npm. Move the major tag for Action users:
-   `git tag -f v0 && git push -f origin v0`.
+2. Update the Action version in the README examples (`Father-Web3/altsource-lint@vX.Y.Z`).
+3. Commit, then publish a GitHub release with a new tag `vX.Y.Z`. The `release` workflow runs the tests,
+   checks the tag matches the version, and publishes to npm (it skips versions that are already published).
 
 npm publishing uses [trusted publishing](https://docs.npmjs.com/trusted-publishers): on npmjs.com, add this repository and
 `release.yml` as a trusted publisher for the `altsource-lint` package. No npm token is stored in the repo.
