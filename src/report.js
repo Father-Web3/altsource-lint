@@ -20,7 +20,8 @@ export function formatPretty(results, { color = false, showInfo = true } = {}) {
     const shown = result.issues.filter((i) => showInfo || i.severity !== 'info');
     lines.push(c.bold(result.file));
     for (const check of result.checked) {
-      lines.push(c.dim(`  checked apps[${check.appIndex}].versions[${check.versionIndex}] against ${check.label}`));
+      const where = check.versionIndex < 0 ? `apps[${check.appIndex}]` : `apps[${check.appIndex}].versions[${check.versionIndex}]`;
+      lines.push(c.dim(`  checked ${where} against ${check.label}`));
     }
     if (shown.length === 0) {
       lines.push(`  ${c.green('✔ no problems found')}`);

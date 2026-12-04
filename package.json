@@ -1,6 +1,6 @@
 {
   "name": "altsource-lint",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lint AltStore / Feather / SideStore source JSON and verify it against the real IPAs: versions, build numbers, sizes, SHA-256 and entitlements.",
   "type": "module",
   "main": "./src/index.js",

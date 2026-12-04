@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: Father-Web3/altsource-lint@v0.1.0
+      - uses: Father-Web3/altsource-lint@v0.1.1
         with:
           source: source.json
           download: latest   # also verify the latest IPA of every app
@@ -185,7 +185,10 @@ Exit codes: `0` ok, `1` problems found, `2` usage error.
 | `version-size-missing`, `version-sha256-invalid`, `version-os-format`, `version-os-range` | error | Version entry details |
 | `screenshot-size-missing` | error | iPad screenshots need `width` and `height` |
 | `version-build-missing` | warning | Latest version has no `buildVersion` |
-| `version-order` | warning | `versions[0]` must be the newest release |
+| `version-order` | warning | `versions[0]` must be the newest release (pre-releases rank below their release) |
+| `app-legacy-format` | warning | App only has the older single-release fields (`version`, `downloadURL` on the app); still checked against the IPA |
+| `app-permissions-old-format` | warning | `entitlements` as `{ "name" }` objects or `privacy` as an array (older forms) |
+| `date-not-padded` | warning | Dates like `2023-2-02`, which strict ISO 8601 parsers reject |
 | `app-permissions-missing`, `app-entitlements-undeclared`, `app-privacy-undeclared` | warning | `appPermissions` is present and explicit |
 | `entitlement-automatic`, `entitlement-duplicate` | warning | Entitlements that shouldn't be listed |
 | `app-legacy-field-mismatch`, `app-legacy-permissions` | warning | Old app-level fields out of sync / outdated format |
@@ -196,7 +199,7 @@ Exit codes: `0` ok, `1` problems found, `2` usage error.
 | `ipa-version-not-listed`, `ipa-app-not-in-source` | error | A local IPA isn't in the source |
 | `download-failed`, `ipa-unreadable` | error | Dead or wrong `downloadURL` |
 | `ipa-size-mismatch`, `ipa-min-os-mismatch`, `ipa-entitlements-unused`, `ipa-privacy-unused`, `ipa-privacy-undeclared-extension` | warning | Source vs. IPA drift |
-| `version-sha256-missing`, `ipa-min-os-undeclared`, `source-identifier-missing`, `privacy-key-format`, … | info | Suggestions |
+| `version-sha256-missing`, `ipa-min-os-undeclared`, `source-identifier-missing`, `privacy-key-format`, `download-skipped-pal`, … | info | Suggestions and notes |
 
 ## Use it from code
 

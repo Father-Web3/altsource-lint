@@ -31,7 +31,7 @@ const HEX_COLOR_RE = /^#?[0-9a-fA-F]{6}$/;
 const OS_VERSION_RE = /^\d+(\.\d+){0,2}$/;
 const SHA256_RE = /^[0-9a-fA-F]{64}$/;
 const ISO_DATE_RE =
-  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+  /^(\d{4})-(\d{1,2})-(\d{1,2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /**
  * Validate the structure of a parsed source.
@@ -176,8 +176,12 @@ function lintApp(app, path, add, { pal }) {
   lintPermissions(app, path, add);
 
   // versions
-  if (app.versions === undefined) {
-    add('error', 'app-versions-missing', `${path}.versions`, 'The app has no `versions` array, so there is nothing to install.');
+  if (app.versions === undefined && hasLegacyRelease(app)) {
+    add('warning', 'app-legacy-format', `${path}.versions`,
+      'This app only uses the older single-release fields (`version`, `downloadURL`, `size` on the app) and has no `versions` array. AltStore\'s current docs describe `versions`; add one so newer clients get `buildVersion`, `sha256` and release history (you can keep the old fields for older clients).');
+    lintLegacyRelease(app, path, add);
+  } else if (app.versions === undefined) {
+    add('error', 'app-versions-missing', `${path}.versions`, 'The app has no `versions` array (or older `downloadURL` field), so there is nothing to install.');
   } else if (!Array.isArray(app.versions)) {
     add('error', 'type', `${path}.versions`, '`versions` must be an array.');
   } else if (app.versions.length === 0) {
@@ -235,12 +239,17 @@ function lintPermissions(app, path, add) {
     add('warning', 'app-entitlements-undeclared', `${pPath}.entitlements`,
       'No `entitlements` list. If the app really has none, declare `"entitlements": []` so it is explicit.');
   } else if (!Array.isArray(perms.entitlements)) {
-    // Very old sources used an array of { name } objects.
     add('error', 'type', `${pPath}.entitlements`, '`entitlements` must be an array of entitlement names.');
   } else {
+    if (perms.entitlements.some((e) => isObject(e) && typeof e.name === 'string')) {
+      add('warning', 'app-permissions-old-format', `${pPath}.entitlements`,
+        'Entitlements are written as `{ "name": ... }` objects. AltStore\'s current docs use plain strings, e.g. ["com.apple.security.application-groups"]; some clients may not read the older form.');
+    }
     perms.entitlements.forEach((e, i) => {
       const ePath = `${pPath}.entitlements[${i}]`;
-      if (typeof e !== 'string') {
+      if (isObject(e) && typeof e.name === 'string') {
+        // older form, reported once above
+      } else if (typeof e !== 'string') {
         add('error', 'type', ePath, 'Entitlements must be strings such as "com.apple.security.application-groups".');
       } else if (AUTOMATIC_ENTITLEMENTS.includes(e)) {
         add('warning', 'entitlement-automatic', ePath, `"${e}" is added automatically and shouldn't be listed.`);
@@ -254,8 +263,8 @@ function lintPermissions(app, path, add) {
     add('warning', 'app-privacy-undeclared', `${pPath}.privacy`,
       'No `privacy` dictionary. If the app asks for no permissions, declare `"privacy": {}` so it is explicit.');
   } else if (Array.isArray(perms.privacy)) {
-    add('error', 'type', `${pPath}.privacy`,
-      '`privacy` must be a dictionary of Info.plist keys to their descriptions, e.g. { "NSCameraUsageDescription": "Scan QR codes" }.');
+    add('warning', 'app-permissions-old-format', `${pPath}.privacy`,
+      '`privacy` is an array. AltStore\'s current docs use a dictionary of Info.plist keys to descriptions, e.g. { "NSCameraUsageDescription": "Scan QR codes" }; some clients may not read the older form.');
   } else if (!isObject(perms.privacy)) {
     add('error', 'type', `${pPath}.privacy`, '`privacy` must be an object.');
   } else {
@@ -361,18 +370,19 @@ function lintVersion(v, path, add, index, tally) {
 }
 
 function lintVersionOrder(versions, path, add) {
+  // What matters to users is that versions[0] is the newest release: AltStore offers it as the update.
+  const first = versions[0];
+  if (!isObject(first) || typeof first.version !== 'string') return;
+  const firstDate = parseIsoDate(first.date);
   for (let i = 1; i < versions.length; i++) {
-    const prev = versions[i - 1];
     const cur = versions[i];
-    if (!isObject(prev) || !isObject(cur)) continue;
-    const prevDate = parseIsoDate(prev.date);
+    if (!isObject(cur) || typeof cur.version !== 'string') continue;
+    const cmp = compareVersions(cur.version, first.version);
     const curDate = parseIsoDate(cur.date);
-    const newerDate = prevDate !== null && curDate !== null && curDate > prevDate;
-    const newerVersion = typeof prev.version === 'string' && typeof cur.version === 'string'
-      && compareVersions(cur.version, prev.version) > 0;
-    if (newerDate || newerVersion) {
-      add('warning', 'version-order', `${path}.versions[${i}]`,
-        `versions[${i}] (${cur.version}) looks newer than versions[${i - 1}] (${prev.version}). AltStore treats versions[0] as the latest, so new releases belong at the start of the array.`);
+    const sameVersionNewerBuild = cmp === 0 && firstDate !== null && curDate !== null && curDate > firstDate;
+    if (cmp > 0 || sameVersionNewerBuild) {
+      add('warning', 'version-order', `${path}.versions[0]`,
+        `versions[0] is ${first.version}, but versions[${i}] (${cur.version}${sameVersionNewerBuild ? `, dated later` : ''}) looks newer. AltStore treats versions[0] as the latest release, so new releases belong at the start of the array.`);
       return;
     }
   }
@@ -452,9 +462,70 @@ function requireDate(obj, key, path, add) {
   const p = join(path, key);
   if (obj[key] === undefined) {
     add('error', 'missing-field', p, `Missing required \`${key}\` (ISO 8601, e.g. "2026-01-31" or "2026-01-31T12:00:00Z").`);
-  } else if (parseIsoDate(obj[key]) === null) {
-    add('error', 'date-invalid', p, `\`${key}\` must be an ISO 8601 date such as "2026-01-31" or "2026-01-31T12:00:00Z"; got ${JSON.stringify(obj[key])}.`);
+  } else {
+    checkDateValue(obj[key], p, key, add);
   }
+}
+
+function checkDateValue(value, p, key, add) {
+  if (parseIsoDate(value) === null) {
+    add('error', 'date-invalid', p, `\`${key}\` must be an ISO 8601 date such as "2026-01-31" or "2026-01-31T12:00:00Z"; got ${JSON.stringify(value)}.`);
+  } else if (!/^\d{4}-\d{2}-\d{2}/.test(value)) {
+    add('warning', 'date-not-padded', p,
+      `\`${key}\` ${JSON.stringify(value)} isn't zero-padded. AltStore reads it, but strict ISO 8601 parsers in other apps may not; write it as ${JSON.stringify(padDate(value))}.`);
+  }
+}
+
+function padDate(value) {
+  return value.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})/, (_, y, m, d) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`);
+}
+
+function hasLegacyRelease(app) {
+  return app.downloadURL !== undefined || app.version !== undefined;
+}
+
+function lintLegacyRelease(app, path, add) {
+  requireString(app, 'version', path, add);
+  requireUrl(app, 'downloadURL', path, add);
+  if (app.versionDate !== undefined) checkDateValue(app.versionDate, join(path, 'versionDate'), 'versionDate', add);
+  if (app.size !== undefined && !(Number.isInteger(app.size) && app.size > 0)) {
+    add('error', 'type', join(path, 'size'), '`size` must be a positive whole number of bytes (not a string).');
+  }
+}
+
+/**
+ * The single release described by the older app-level fields, shaped like a `versions` entry.
+ * @returns {object|null}
+ */
+export function legacyRelease(app) {
+  if (!isObject(app) || Array.isArray(app.versions) || !hasLegacyRelease(app)) return null;
+  const v = {};
+  if (app.version !== undefined) v.version = app.version;
+  if (app.versionDate !== undefined) v.date = app.versionDate;
+  if (app.downloadURL !== undefined) v.downloadURL = app.downloadURL;
+  if (app.size !== undefined) v.size = app.size;
+  if (app.versionDescription !== undefined) v.localizedDescription = app.versionDescription;
+  return v;
+}
+
+/** Declared entitlement names, accepting both the current (string) and older ({ name }) forms. */
+export function declaredEntitlements(perms) {
+  if (!isObject(perms) || !Array.isArray(perms.entitlements)) return [];
+  return perms.entitlements
+    .map((e) => (typeof e === 'string' ? e : isObject(e) && typeof e.name === 'string' ? e.name : null))
+    .filter(Boolean);
+}
+
+/** Declared privacy keys, accepting both the current (dictionary) and older (array) forms. */
+export function declaredPrivacyKeys(perms) {
+  if (!isObject(perms)) return [];
+  if (isObject(perms.privacy)) return Object.keys(perms.privacy);
+  if (Array.isArray(perms.privacy)) {
+    return perms.privacy
+      .map((p) => (typeof p === 'string' ? p : isObject(p) && typeof p.name === 'string' ? p.name : null))
+      .filter(Boolean);
+  }
+  return [];
 }
 
 /** @returns {number|null} epoch ms, or null if not a valid ISO 8601 date */
@@ -468,7 +539,7 @@ export function parseIsoDate(value) {
   if (month < 1 || month > 12 || day < 1 || day > 31 || Number(h) > 23 || Number(mi) > 59 || Number(s) > 60) return null;
   const probe = new Date(Date.UTC(Number(y), month - 1, day));
   if (probe.getUTCDate() !== day) return null; // e.g. 2026-02-30
-  let iso = value;
+  let iso = padDate(value);
   if (m[4] !== undefined && m[7] === undefined) iso += 'Z';
   if (m[7] && /^[+-]\d{4}$/.test(m[7])) iso = iso.slice(0, -5) + m[7].slice(0, 3) + ':' + m[7].slice(3);
   const t = Date.parse(iso);
@@ -480,17 +551,26 @@ export function parseIsoDate(value) {
  * @returns {number} negative, zero or positive
  */
 export function compareVersions(a, b) {
-  const pa = String(a).split(/[.-]/);
-  const pb = String(b).split(/[.-]/);
+  const pa = String(a).replace(/^v/i, '').split(/[.\-+_ ]/).filter(Boolean);
+  const pb = String(b).replace(/^v/i, '').split(/[.\-+_ ]/).filter(Boolean);
+  const isNum = (x) => /^\d+$/.test(x);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? '0';
-    const y = pb[i] ?? '0';
-    const nx = /^\d+$/.test(x) ? Number(x) : NaN;
-    const ny = /^\d+$/.test(y) ? Number(y) : NaN;
-    if (!Number.isNaN(nx) && !Number.isNaN(ny)) {
-      if (nx !== ny) return nx - ny;
-    } else if (x !== y) {
-      return x < y ? -1 : 1;
+    const x = pa[i];
+    const y = pb[i];
+    if (x === undefined || y === undefined) {
+      // One version ran out. Extra zeros don't matter ("1.0" == "1.0.0"), extra numbers make it
+      // newer ("1.0.1" > "1.0"), and a text part is a pre-release ("2.0-beta" < "2.0").
+      const rest = (x === undefined ? pb : pa).slice(i);
+      const sign = x === undefined ? -1 : 1;
+      if (rest.every((r) => isNum(r) && Number(r) === 0)) return 0;
+      return isNum(rest.find((r) => !(isNum(r) && Number(r) === 0))) ? sign : -sign;
+    }
+    if (isNum(x) && isNum(y)) {
+      if (Number(x) !== Number(y)) return Number(x) - Number(y);
+    } else if (isNum(x) !== isNum(y)) {
+      return isNum(x) ? 1 : -1; // "2.0.1" > "2.0.beta"
+    } else if (x.toLowerCase() !== y.toLowerCase()) {
+      return x.toLowerCase() < y.toLowerCase() ? -1 : 1;
     }
   }
   return 0;

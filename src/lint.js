@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseJsonWithLocations, locate, JsonSyntaxError } from './json.js';
-import { lintSource } from './rules.js';
+import { lintSource, legacyRelease } from './rules.js';
 import { inspectIpa } from './ipa.js';
 import { verifyAgainstIpa, matchIpaToSource } from './verify.js';
 import { downloadToTemp, fetchText } from './download.js';
@@ -108,13 +108,23 @@ export async function lintSourceFile(file, options = {}) {
 
   if (download !== 'none' && source && Array.isArray(source.apps)) {
     for (const [appIndex, app] of source.apps.entries()) {
-      if (!app || !Array.isArray(app.versions)) continue;
-      const indexes = download === 'all' ? app.versions.map((_, i) => i) : app.versions.length ? [0] : [];
+      if (!app || typeof app !== 'object') continue;
+      if (typeof app.marketplaceID === 'string') {
+        // AltStore PAL apps download an ADP (manifest + variants), not a single .ipa.
+        issues.push({
+          severity: 'info', rule: 'download-skipped-pal', path: `apps[${appIndex}].marketplaceID`,
+          message: 'This is an AltStore PAL app, distributed as an ADP rather than an .ipa, so its downloads were not checked.',
+        });
+        continue;
+      }
+      const legacy = legacyRelease(app);
+      if (!legacy && !Array.isArray(app.versions)) continue;
+      const indexes = legacy ? [-1] : download === 'all' ? app.versions.map((_, i) => i) : app.versions.length ? [0] : [];
       for (const versionIndex of indexes) {
-        const v = app.versions[versionIndex];
+        const v = versionIndex < 0 ? legacy : app.versions[versionIndex];
         if (!v || typeof v.downloadURL !== 'string' || covered.has(`${appIndex}:${versionIndex}`)) continue;
         const label = v.downloadURL;
-        const path = `apps[${appIndex}].versions[${versionIndex}].downloadURL`;
+        const path = versionIndex < 0 ? `apps[${appIndex}].downloadURL` : `apps[${appIndex}].versions[${versionIndex}].downloadURL`;
         let dl;
         try {
           log(`Downloading ${label}`);

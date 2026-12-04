@@ -176,3 +176,48 @@ test('writing a source does not depend on the IPA staying around', async () => {
   await lintSourceFile(sourceFile, { ipas: [ipaFile] });
   await writeFile(ipaFile, 'replaced');
 });
+
+test('older single-release apps are still verified against the IPA', async () => {
+  const ipaFile = await makeIpa();
+  const ipa = await inspectIpa(ipaFile);
+  const src = goodSource();
+  const app = src.apps[0];
+  Object.assign(app, { version: 'v1.2.0', versionDate: '2026-11-30', downloadURL: 'https://example.com/Demo.ipa', size: ipa.size + 5 });
+  delete app.versions;
+  const sourceFile = await tempFile('legacy.json', JSON.stringify(src, null, 2));
+  const result = await lintSourceFile(sourceFile, { ipas: [ipaFile] });
+  assert.deepEqual(result.checked, [{ label: 'Demo.ipa', appIndex: 0, versionIndex: -1 }]);
+  const rules = result.issues.map((i) => i.rule);
+  assert.ok(rules.includes('ipa-version-mismatch'), 'v-prefixed version does not match CFBundleShortVersionString');
+  assert.ok(rules.includes('ipa-size-mismatch'));
+  assert.equal(result.issues.find((i) => i.rule === 'ipa-size-mismatch').path, 'apps[0].size');
+
+  const bytes = await readFile(ipaFile);
+  const fetched = [];
+  const viaDownload = await lintSourceFile(sourceFile, { download: 'latest', fetchImpl: async (u) => { fetched.push(u); return new Response(bytes); } });
+  assert.deepEqual(fetched, ['https://example.com/Demo.ipa']);
+  assert.ok(viaDownload.issues.some((i) => i.rule === 'ipa-version-mismatch'));
+});
+
+test('older appPermissions forms are understood when comparing with the IPA', async () => {
+  const ipaFile = await makeIpa();
+  const sourceFile = await sourceMatching(ipaFile, (src) => {
+    src.apps[0].appPermissions = {
+      entitlements: [{ name: 'com.apple.security.application-groups' }],
+      privacy: [{ name: 'NSCameraUsageDescription', usageDescription: 'Scan QR codes' }],
+    };
+  });
+  const result = await lintSourceFile(sourceFile, { ipas: [ipaFile] });
+  assert.equal(result.issues.filter((i) => i.rule.startsWith('ipa-entitlements') || i.rule.startsWith('ipa-privacy')).length, 0);
+});
+
+test('AltStore PAL apps are not downloaded as IPAs', async () => {
+  const src = goodSource();
+  src.apps[0].marketplaceID = '1234567890';
+  const sourceFile = await tempFile('pal.json', JSON.stringify(src, null, 2));
+  let calls = 0;
+  const result = await lintSourceFile(sourceFile, { download: 'all', fetchImpl: async () => { calls++; return new Response('{}'); } });
+  assert.equal(calls, 0);
+  assert.equal(result.issues.find((i) => i.rule === 'download-skipped-pal').severity, 'info');
+  assert.equal(result.issues.filter((i) => i.severity === 'error').length, 0);
+});

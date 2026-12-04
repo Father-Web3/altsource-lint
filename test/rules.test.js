@@ -132,14 +132,68 @@ test('compareVersions', () => {
   assert.ok(compareVersions('1.10.0', '1.9.9') > 0);
   assert.ok(compareVersions('2.0', '2.0.1') < 0);
   assert.equal(compareVersions('1.0', '1.0.0'), 0);
+  assert.equal(compareVersions('v2.5', '2.5'), 0);
+  assert.ok(compareVersions('2.2.1.beta.1', '2.2.1') < 0, 'a beta comes before its release');
+  assert.ok(compareVersions('2.2.1', '2.2.1-rc2') > 0);
+  assert.ok(compareVersions('2.0-beta.2', '2.0-beta.10') < 0);
+  assert.ok(compareVersions('2.0.1', '2.0.beta') > 0);
+});
+
+test('version order only cares whether versions[0] is the newest', () => {
+  const src = goodSource();
+  src.apps[0].versions.push(
+    { version: '1.0.1', buildVersion: '30', date: '2026-12-01', downloadURL: 'https://example.com/a.ipa', size: 1 },
+    { version: '1.0.0', buildVersion: '20', date: '2025-01-01', downloadURL: 'https://example.com/b.ipa', size: 1 },
+  );
+  // History below versions[0] is out of order (1.0.1 is dated after 1.2.0), but the latest release is right.
+  assert.equal(lintSource(src).find((i) => i.rule === 'version-order'), undefined);
+  src.apps[0].versions.unshift({ version: '1.2.1-beta.1', buildVersion: '43', date: '2026-11-01', downloadURL: 'https://example.com/c.ipa', size: 1 });
+  assert.equal(lintSource(src).find((i) => i.rule === 'version-order'), undefined, 'a beta on top of an older release is fine');
+  src.apps[0].versions[0].version = '1.1.9';
+  assert.equal(lintSource(src).find((i) => i.rule === 'version-order').path, 'apps[0].versions[0]');
 });
 
 test('parseIsoDate', () => {
   for (const ok of ['2026-01-31', '2026-01-31T12:00:00Z', '2026-01-31T12:00:00-06:00', '2026-01-31T12:00:00.123+0530', '2026-01-31T12:00']) {
     assert.notEqual(parseIsoDate(ok), null, ok);
   }
-  for (const bad of ['2026-1-31', '2026-02-30', '31/01/2026', 'yesterday', 20260131]) {
+  assert.equal(parseIsoDate('2023-2-02T03:00:00-05:00'), Date.UTC(2023, 1, 2, 8));
+  for (const bad of ['2026-02-30', '2026-13-01', '31/01/2026', 'yesterday', 20260131]) {
     assert.equal(parseIsoDate(bad), null, String(bad));
   }
   assert.equal(parseIsoDate('2026-01-31T12:00:00-06:00'), Date.UTC(2026, 0, 31, 18));
+});
+
+test('unpadded dates are a warning with the padded form suggested', () => {
+  const src = goodSource();
+  src.apps[0].versions[1].date = '2026-9-1';
+  const issue = lintSource(src).find((i) => i.rule === 'date-not-padded');
+  assert.equal(issue.severity, 'warning');
+  assert.match(issue.message, /"2026-09-01"/);
+});
+
+test('older single-release apps are a warning, not "nothing to install"', () => {
+  const src = goodSource();
+  const app = src.apps[0];
+  Object.assign(app, { version: '1.2.0', versionDate: '2026-11-30', downloadURL: 'https://example.com/Demo.ipa', size: 1000 });
+  delete app.versions;
+  const issues = lintSource(src);
+  assert.equal(issues.find((i) => i.rule === 'app-versions-missing'), undefined);
+  assert.equal(issues.find((i) => i.rule === 'app-legacy-format').severity, 'warning');
+  app.size = '1000';
+  assert.ok(lintSource(src).some((i) => i.rule === 'type' && i.path === 'apps[0].size'));
+  delete app.downloadURL;
+  delete app.version;
+  assert.equal(lintSource(src).find((i) => i.rule === 'app-versions-missing').severity, 'error');
+});
+
+test('older appPermissions forms are a warning, not a type error', () => {
+  const src = goodSource();
+  src.apps[0].appPermissions = {
+    entitlements: [{ name: 'com.apple.security.application-groups' }],
+    privacy: [{ name: 'NSCameraUsageDescription', usageDescription: 'Scan QR codes' }],
+  };
+  const issues = lintSource(src);
+  assert.equal(issues.filter((i) => i.severity === 'error').length, 0);
+  assert.equal(issues.filter((i) => i.rule === 'app-permissions-old-format').length, 2);
 });
